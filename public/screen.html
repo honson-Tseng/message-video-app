@@ -63,7 +63,7 @@
       items = VideoMaker.responsesToItems(responses);
       $('people').textContent = responses.length;
       $('sentences').textContent = items.length;
-      const pages = Math.ceil(items.length / (Number(config.perPage) === 3 ? 3 : 4));
+      const pages = Math.ceil(items.length / ([2, 3].includes(Number(config.perPage)) ? Number(config.perPage) : 4));
       $('duration').textContent = Math.round(pages * (config.secondsPerLine || 6) + 5.3);
     }
 

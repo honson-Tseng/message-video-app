@@ -94,7 +94,7 @@
       color: config.textColor || '#ffffff',
       overlay: config.overlay ?? 0.35,
       per: (config.secondsPerLine || 6) * 1000,       // 每個畫面幾毫秒
-      perPage: Number(config.perPage) === 3 ? 3 : 4    // 每個畫面幾則
+      perPage: [2, 3].includes(Number(config.perPage)) ? Number(config.perPage) : 4    // 每個畫面幾則（2、3、4）
     };
   }
 
