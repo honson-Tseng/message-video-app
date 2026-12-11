@@ -41,7 +41,7 @@ const DEFAULT_CONFIG = {
   backgroundImage: findMedia('background', ['.jpg', '.jpeg', '.png', '.webp', '.gif']),
   music: null,           // 已取消背景音樂
   secondsPerLine: 6,     // 每個畫面停留幾秒
-  perPage: 4,            // 每個畫面幾則留言（3 或 4）
+  perPage: 4,            // 每個畫面幾則留言（2、3 或 4）
   textColor: '#ffffff',
   fontSize: 56,
   overlay: 0.35,         // 背景變暗程度 0~0.8，讓字更清楚
@@ -259,7 +259,7 @@ app.put('/api/admin/config', auth, async (req, res) => {
     .map(q => String(q).replace(/\r\n/g, '\n').replace(/^\s*\n|\s+$/g, '').slice(0, 500))
     .filter(q => q.trim()).slice(0, 20);
   if (b.secondsPerLine) cfg.secondsPerLine = Math.min(20, Math.max(2, Number(b.secondsPerLine)));
-  if ([3, 4].includes(Number(b.perPage))) cfg.perPage = Number(b.perPage);
+  if ([2, 3, 4].includes(Number(b.perPage))) cfg.perPage = Number(b.perPage);
   if (/^#[0-9a-f]{6}$/i.test(b.textColor)) cfg.textColor = b.textColor;
   if (b.fontSize) cfg.fontSize = Math.min(120, Math.max(20, Number(b.fontSize)));
   if (b.overlay !== undefined) cfg.overlay = Math.min(0.8, Math.max(0, Number(b.overlay)));
