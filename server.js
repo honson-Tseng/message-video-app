@@ -14,6 +14,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 // ⚠️ 上線前一定要改成自己的密碼（用環境變數 ADMIN_PASSWORD 設定）
 const ADMIN_PASSWORD = (process.env.ADMIN_PASSWORD || 'admin123').trim();
+// 在 Render 設定 REQUIRE_PASSWORD=false：後台、大螢幕都不用輸入密碼（知道網址的人都能進後台）
+const OPEN_ACCESS = /^(false|0|no|off)$/i.test((process.env.REQUIRE_PASSWORD || '').trim());
 
 const DATA_DIR = path.join(__dirname, 'data');
 const UPLOAD_DIR = path.join(__dirname, 'public', 'uploads');
@@ -200,6 +202,7 @@ const upload = multer({
 
 // ---------- 管理員驗證 ----------
 function auth(req, res, next) {
+  if (OPEN_ACCESS) return next();
   let given = req.get('x-admin-password') || '';
   try { given = decodeURIComponent(given); } catch {}
   if (given.trim() === ADMIN_PASSWORD) return next();
@@ -208,6 +211,8 @@ function auth(req, res, next) {
 
 // ================= 公開 API（填寫者用）=================
 app.get('/api/config', (req, res) => res.json(getConfig()));
+// 頁面用來判斷要不要顯示密碼框
+app.get('/api/auth-required', (req, res) => res.json({ required: !OPEN_ACCESS }));
 
 app.post('/api/responses', async (req, res) => {
   const { name = '', answers } = req.body || {};
