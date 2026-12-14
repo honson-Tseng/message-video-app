@@ -15,7 +15,7 @@
 </head>
 <body>
   <div class="wrap">
-    <div id="loginCard" class="card">
+    <div id="loginCard" class="card hidden">
       <h1>大螢幕播放</h1>
       <p class="muted">輸入管理密碼後，就能播放所有人的留言。</p>
       <label for="pw">管理密碼</label>
@@ -77,6 +77,7 @@
         setInterval(() => fetchResponses().catch(() => {}), 5000); // 每 5 秒抓一次新留言
       } catch (e) {
         sessionStorage.removeItem('adminPw');
+        $('loginCard').classList.remove('hidden'); // 登入失敗才顯示密碼框
         $('loginMsg').textContent = pw ? '密碼錯誤，請再確認一次' : '';
       }
     }
@@ -88,10 +89,11 @@
     };
     $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
     // 後台設定成不需要密碼時，直接進入
+    // 密碼框一開始先藏起來：不需要密碼就直接進入；需要密碼時，有記住的密碼先試，沒有才顯示密碼框
     fetch('/api/auth-required').then(r => r.json()).then(d => {
-      if (!d.required) { $('loginCard').classList.add('hidden'); login(); }
-      else if (pw) login();
-    }).catch(() => { if (pw) login(); });
+      if (!d.required || pw) login();
+      else $('loginCard').classList.remove('hidden');
+    }).catch(() => { if (pw) login(); else $('loginCard').classList.remove('hidden'); });
 
     // ---------- 即時播放 ----------
     $('liveBtn').onclick = async () => {

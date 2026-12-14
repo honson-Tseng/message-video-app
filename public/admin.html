@@ -9,7 +9,7 @@
 <body>
   <div class="wrap">
     <!-- 登入 -->
-    <div id="loginCard" class="card">
+    <div id="loginCard" class="card hidden">
       <h1>管理後台</h1>
       <label for="pw">管理密碼</label>
       <input type="text" id="pw" placeholder="點這裡輸入密碼（請切換成英文輸入）" autocomplete="off" autocapitalize="off" spellcheck="false" />
@@ -120,6 +120,7 @@
         loadResponses();
       } catch (e) {
         sessionStorage.removeItem('adminPw');
+        $('loginCard').classList.remove('hidden'); // 登入失敗才顯示密碼框
         $('loginMsg').textContent = pw ? '密碼錯誤，請再確認一次' : '';
       }
     }
@@ -130,10 +131,11 @@
     };
     $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
     // 後台設定成不需要密碼時，直接進入
+    // 密碼框一開始先藏起來：不需要密碼就直接進入；需要密碼時，有記住的密碼先試，沒有才顯示密碼框
     fetch('/api/auth-required').then(r => r.json()).then(d => {
-      if (!d.required) { $('loginCard').classList.add('hidden'); login(); }
-      else if (pw) login();
-    }).catch(() => { if (pw) login(); });
+      if (!d.required || pw) login();
+      else $('loginCard').classList.remove('hidden');
+    }).catch(() => { if (pw) login(); else $('loginCard').classList.remove('hidden'); });
 
     // ---------- 設定 ----------
     async function loadConfig() {
