@@ -87,7 +87,11 @@
       login();
     };
     $('pw').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginBtn').click(); });
-    if (pw) login();
+    // 後台設定成不需要密碼時，直接進入
+    fetch('/api/auth-required').then(r => r.json()).then(d => {
+      if (!d.required) { $('loginCard').classList.add('hidden'); login(); }
+      else if (pw) login();
+    }).catch(() => { if (pw) login(); });
 
     // ---------- 即時播放 ----------
     $('liveBtn').onclick = async () => {
