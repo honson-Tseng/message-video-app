@@ -58,3 +58,4 @@ label.question .qnum { flex: none; }
 textarea.invalid { border-color: #d6334f; background: #fff6f7; }
 .counter { text-align: right; font-size: .85rem; color: #9a8fa0; margin-top: 4px; }
 .counter.over { color: #d6334f; font-weight: 700; }
+.optional { color: #9a8fa0; font-size: .85rem; font-weight: 500; margin-left: 4px; }
