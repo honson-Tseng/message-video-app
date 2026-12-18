@@ -220,7 +220,6 @@ app.post('/api/responses', async (req, res) => {
   if (!Array.isArray(answers) || answers.length !== cfg.questions.length) {
     return res.status(400).json({ error: '回答格式不正確' });
   }
-  if (!String(name).trim()) return res.status(400).json({ error: '請填寫你的名字' });
   const max = cfg.maxChars || 50;
   const clean = answers.map(a => String(a || '').trim());
   if (clean.some(a => [...a].length > max)) return res.status(400).json({ error: `每題限 ${max} 字以內` });
