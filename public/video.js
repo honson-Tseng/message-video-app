@@ -238,7 +238,9 @@
   }
 
   /**
-   * 錄製一支完整影片（片頭 → 一頁一頁的留言 → 片尾），沒有聲音
+   * 生成一支完整影片（片頭 → 一頁一頁的留言 → 片尾），沒有聲音
+   * 優先用 WebCodecs 一格一格編碼成標準 MP4（有長度與索引，進度條可以拖動，而且比即時錄影快）；
+   * 瀏覽器不支援時才退回即時錄影。
    * @returns Promise<{ blob, ext }>
    */
   async function render({ canvas, lines, config, title, signature, onProgress }) {
@@ -249,6 +251,83 @@
     const OUTRO = outroText ? 2500 : 0;
     const total = INTRO + pages.length * s.per + OUTRO;
 
+    // 畫出第 t 毫秒的畫面
+    function drawAt(t) {
+      drawBase(s, 1 + 0.06 * (t / total));
+      if (t < INTRO) {
+        const a = fade(t, INTRO);
+        drawTitle(s, title, { size: s.fontSize * 1.3, alpha: a, offsetY: -10 * (1 - a) });
+      } else if (t < INTRO + pages.length * s.per) {
+        const i = Math.floor((t - INTRO) / s.per);
+        drawPage(s, pages[i], t - INTRO - i * s.per);
+      } else if (OUTRO) {
+        drawTitle(s, outroText, { size: s.fontSize * 0.9, alpha: fade(t - INTRO - pages.length * s.per, OUTRO), italic: !!signature });
+      }
+    }
+
+    try {
+      const result = await encodeMp4(canvas, s, total, drawAt, onProgress);
+      if (result) return result;
+    } catch (e) {
+      console.warn('MP4 編碼失敗，改用即時錄影：', e);
+    }
+    return recordRealtime(canvas, total, drawAt, onProgress);
+  }
+
+  // ---------- 方法一：WebCodecs + mp4-muxer → 標準 MP4 ----------
+  async function encodeMp4(canvas, s, total, drawAt, onProgress) {
+    if (!window.VideoEncoder || !window.VideoFrame || !window.Mp4Muxer) return null;
+    const FPS = 30;
+    const { W, H } = s;
+    // 依序嘗試：H.264（最通用）→ VP9
+    const candidates = [
+      { codec: 'avc1.640028', mux: 'avc' }, { codec: 'avc1.4d0028', mux: 'avc' }, { codec: 'avc1.42001f', mux: 'avc' },
+      { codec: 'vp09.00.31.08', mux: 'vp9' }
+    ];
+    let chosen = null;
+    for (const c of candidates) {
+      const cfg = { codec: c.codec, width: W, height: H, bitrate: 5_000_000, framerate: FPS };
+      if (c.mux === 'avc') cfg.avc = { format: 'avc' };
+      try {
+        const { supported } = await VideoEncoder.isConfigSupported(cfg);
+        if (supported) { chosen = { ...c, cfg }; break; }
+      } catch {}
+    }
+    if (!chosen) return null;
+
+    const muxer = new Mp4Muxer.Muxer({
+      target: new Mp4Muxer.ArrayBufferTarget(),
+      video: { codec: chosen.mux, width: W, height: H, frameRate: FPS },
+      fastStart: 'in-memory'
+    });
+    let encodeError = null;
+    const encoder = new VideoEncoder({
+      output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+      error: e => (encodeError = e)
+    });
+    encoder.configure(chosen.cfg);
+
+    const frames = Math.ceil(total / 1000 * FPS);
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    for (let i = 0; i < frames; i++) {
+      if (encodeError) throw encodeError;
+      drawAt(i * 1000 / FPS);
+      const frame = new VideoFrame(canvas, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
+      encoder.encode(frame, { keyFrame: i % (FPS * 2) === 0 }); // 每 2 秒一個關鍵格，拖動進度條才會順
+      frame.close();
+      while (encoder.encodeQueueSize > 6) await sleep(4);
+      if (i % 5 === 0) { onProgress && onProgress(i / frames); await sleep(0); } // 讓畫面有機會更新
+    }
+    await encoder.flush();
+    if (encodeError) throw encodeError;
+    encoder.close();
+    muxer.finalize();
+    onProgress && onProgress(1);
+    return { blob: new Blob([muxer.target.buffer], { type: 'video/mp4' }), ext: 'mp4' };
+  }
+
+  // ---------- 方法二（備用）：即時錄影 ----------
+  async function recordRealtime(canvas, total, drawAt, onProgress) {
     const stream = canvas.captureStream(30);
     const mimeType = pickMime();
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 5_000_000 } : undefined);
@@ -257,27 +336,16 @@
     const stopped = new Promise(r => (recorder.onstop = r));
     recorder.start(250);
     const t0 = performance.now();
-
     await new Promise(resolve => {
       function frame() {
         const t = performance.now() - t0;
-        drawBase(s, 1 + 0.06 * (t / total));
-        if (t < INTRO) {
-          const a = fade(t, INTRO);
-          drawTitle(s, title, { size: s.fontSize * 1.3, alpha: a, offsetY: -10 * (1 - a) });
-        } else if (t < INTRO + pages.length * s.per) {
-          const i = Math.floor((t - INTRO) / s.per);
-          drawPage(s, pages[i], t - INTRO - i * s.per);
-        } else if (OUTRO) {
-          drawTitle(s, outroText, { size: s.fontSize * 0.9, alpha: fade(t - INTRO - pages.length * s.per, OUTRO), italic: !!signature });
-        }
+        drawAt(t);
         onProgress && onProgress(Math.min(1, t / total));
         if (t < total) requestAnimationFrame(frame);
         else resolve();
       }
       frame();
     });
-
     recorder.stop();
     await stopped;
     stream.getTracks().forEach(t => t.stop());
